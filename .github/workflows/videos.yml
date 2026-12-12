@@ -8,6 +8,8 @@ on:
       round:
         description: 'mzunguko'
         default: '1'
+  schedule:
+    - cron: '17 3 * * 0'
 concurrency: videos
 permissions:
   contents: write
@@ -25,6 +27,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TIE_USER: ${{ secrets.TIE_USER }}
           TIE_PASS: ${{ secrets.TIE_PASS }}
+          TIE_HOST: ${{ vars.TIE_HOST }}
+          TIE_API: ${{ vars.TIE_API }}
         run: python3 -u tools/vid.py "${{ inputs.limit }}"
       - name: Sasisha seva
         if: always()
@@ -36,8 +40,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -f /tmp/left ] && [ "${{ inputs.round }}" -lt 6 ]; then
-            gh workflow run videos.yml --repo ${{ github.repository }} -f limit=0 -f round=$(( ${{ inputs.round }} + 1 ))
+          R="${{ inputs.round }}"; R=${R:-1}
+          if [ -f /tmp/left ] && [ "$R" -lt 6 ]; then
+            gh workflow run videos.yml --repo ${{ github.repository }} -f limit=0 -f round=$((R+1))
           fi
       - name: Futa runs za zamani
         if: always()

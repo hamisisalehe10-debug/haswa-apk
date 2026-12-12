@@ -1,5 +1,6 @@
 import os,sys,json,time,shutil,subprocess,urllib.request as r,urllib.error
-B='https://opschool.tie.go.tz/portal/api/backend/v1'; H='https://opschool.tie.go.tz'
+H=os.environ.get('TIE_HOST') or 'https://opschool.tie.go.tz'
+B=os.environ.get('TIE_API') or H+'/portal/api/backend/v1'
 REPO='hamisisalehe10-debug/haswa-apk'; TAG='videos-v1'
 BASE='https://github.com/%s/releases/download/%s/'%(REPO,TAG)
 HDH=720; BUDGET=17400; T0=time.time()
@@ -61,6 +62,8 @@ def up(path):
 def mb(p): return os.path.getsize(p)/1e6 if os.path.exists(p) else 0
 lim=int(sys.argv[1] or 0) if len(sys.argv)>1 else 0
 Q=json.load(open('tools/queue.json'))
+if not os.environ.get('TIE_PASS'):
+    print('TIE_PASS haipo, nimeruka',flush=True); sys.exit(0)
 if not login(): sys.exit('LOGIN IMESHINDIKANA (nenosiri si sahihi au TIE inazuia GitHub)')
 print('LOGIN OK',flush=True)
 gh('release','create',TAG,'--repo',REPO,'--title','Videos','--notes','HaSwa videos (auto)')
