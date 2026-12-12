@@ -1,4 +1,8 @@
 import os,sys,json,time,shutil,subprocess,urllib.request as r,urllib.error
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+import tiefind
+VP='/api/video/'
+EXTRA=[]
 H=os.environ.get('TIE_HOST') or 'https://opschool.tie.go.tz'
 B=os.environ.get('TIE_API') or H+'/portal/api/backend/v1'
 REPO='hamisisalehe10-debug/haswa-apk'; TAG='videos-v1'
@@ -30,7 +34,7 @@ def dl(v,dst):
     for i in range(3):
         t1=time.time()
         try:
-            q=r.Request(H+'/api/video/'+v,headers=dict(UA,Authorization='Bearer '+tok))
+            q=r.Request(H+VP+v,headers=dict(UA,Authorization='Bearer '+tok))
             with r.urlopen(q,timeout=60) as s_, open(dst,'wb') as f:
                 n=int(s_.headers.get('Content-Length',0))
                 while True:
@@ -64,8 +68,20 @@ lim=int(sys.argv[1] or 0) if len(sys.argv)>1 else 0
 Q=json.load(open('tools/queue.json'))
 if not os.environ.get('TIE_PASS'):
     print('TIE_PASS haipo, nimeruka',flush=True); sys.exit(0)
-if not login(): sys.exit('LOGIN IMESHINDIKANA (nenosiri si sahihi au TIE inazuia GitHub)')
+ok=login()
+if not ok:
+    print('  TIE haijibu, natafuta anwani mpya...',flush=True)
+    f=tiefind.discover(list(dict.fromkeys([H,'https://opschool.tie.go.tz'])))
+    if f:
+        H,B,EXTRA=f
+        print('  anwani:',H,B,flush=True)
+        ok=login()
+if not ok: sys.exit('LOGIN IMESHINDIKANA (nenosiri si sahihi, au TIE imebadilika zaidi ya nilivyoweza kugundua)')
 print('LOGIN OK',flush=True)
+if Q:
+    pth=tiefind.video_path(H,tok,Q[0]['vid'],EXTRA)
+    if pth: VP=pth
+    else: print('  onyo: njia ya video haikupatikana',flush=True)
 gh('release','create',TAG,'--repo',REPO,'--title','Videos','--notes','HaSwa videos (auto)')
 have=assets(); done=0; left=False
 open('/tmp/left','w').write('1')
