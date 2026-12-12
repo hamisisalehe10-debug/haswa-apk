@@ -5,6 +5,9 @@ on:
       limit:
         description: 'idadi (0 = zote)'
         default: '0'
+      round:
+        description: 'mzunguko'
+        default: '1'
 concurrency: videos
 permissions:
   contents: write
@@ -24,14 +27,18 @@ jobs:
           TIE_PASS: ${{ secrets.TIE_PASS }}
         run: python3 -u tools/vid.py "${{ inputs.limit }}"
       - name: Sasisha seva
+        if: always()
         env:
           K: ${{ secrets.VSYNC_KEY }}
-        run: curl -fsS "https://zingapp.alwaysdata.net/api/videosync.php?k=$K"; echo
+        run: curl -fsS --max-time 60 "https://zingapp.alwaysdata.net/api/videosync.php?k=$K"; echo
       - name: Endelea kama bado
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: '[ -f /tmp/left ] && gh workflow run videos.yml --repo ${{ github.repository }} -f limit=0 || true'
+        run: |
+          if [ -f /tmp/left ] && [ "${{ inputs.round }}" -lt 6 ]; then
+            gh workflow run videos.yml --repo ${{ github.repository }} -f limit=0 -f round=$(( ${{ inputs.round }} + 1 ))
+          fi
       - name: Futa runs za zamani
         if: always()
         env:

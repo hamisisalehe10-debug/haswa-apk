@@ -2,7 +2,7 @@ import os,sys,json,time,shutil,subprocess,urllib.request as r,urllib.error
 B='https://opschool.tie.go.tz/portal/api/backend/v1'; H='https://opschool.tie.go.tz'
 REPO='hamisisalehe10-debug/haswa-apk'; TAG='videos-v1'
 BASE='https://github.com/%s/releases/download/%s/'%(REPO,TAG)
-HDH=720; BUDGET=19200; T0=time.time()
+HDH=720; BUDGET=17400; T0=time.time()
 UA={'User-Agent':'Mozilla/5.0'}
 tok=None
 def post(url,data):
@@ -18,17 +18,25 @@ def login():
         except urllib.error.HTTPError as e: print('login',k,e.code,flush=True)
         except Exception as e: print('login',k,type(e).__name__,flush=True)
     return False
-def gh(*a): return subprocess.run(['gh']+list(a),capture_output=True,text=True)
+def gh(*a):
+    try: return subprocess.run(['gh']+list(a),capture_output=True,text=True,timeout=600)
+    except subprocess.TimeoutExpired: return subprocess.CompletedProcess(a,1,'','timeout')
 def assets():
     p=gh('release','view',TAG,'--repo',REPO,'--json','assets')
     try: return {a['name'] for a in json.loads(p.stdout)['assets']}
     except Exception: return set()
 def dl(v,dst):
-    for i in range(4):
+    for i in range(3):
+        t1=time.time()
         try:
             q=r.Request(H+'/api/video/'+v,headers=dict(UA,Authorization='Bearer '+tok))
-            with r.urlopen(q,timeout=120) as s, open(dst,'wb') as f:
-                n=int(s.headers.get('Content-Length',0)); shutil.copyfileobj(s,f,1<<20)
+            with r.urlopen(q,timeout=60) as s_, open(dst,'wb') as f:
+                n=int(s_.headers.get('Content-Length',0))
+                while True:
+                    b=s_.read(1<<20)
+                    if not b: break
+                    f.write(b)
+                    if time.time()-t1>900: raise TimeoutError('polepole')
             if not n or os.path.getsize(dst)==n: return True
         except urllib.error.HTTPError as e:
             print('  http',e.code,flush=True)
@@ -41,7 +49,10 @@ def height(p):
     try: return int(o.split(',')[0])
     except Exception: return 0
 def enc(src,out,h,crf,ab,ac):
-    p=subprocess.run(['ffmpeg','-nostdin','-y','-loglevel','error','-i',src,'-vf','scale=-2:%d'%h,'-c:v','libx264','-preset','veryfast','-crf',str(crf),'-c:a','aac','-b:a',ab,'-ac',str(ac),'-movflags','+faststart',out])
+    try:
+        p=subprocess.run(['ffmpeg','-nostdin','-y','-loglevel','error','-i',src,'-vf','scale=-2:%d'%h,'-c:v','libx264','-preset','veryfast','-crf',str(crf),'-c:a','aac','-b:a',ab,'-ac',str(ac),'-movflags','+faststart',out],timeout=1500)
+    except subprocess.TimeoutExpired:
+        print('  ffmpeg ilichukua muda mrefu',flush=True); return False
     return p.returncode==0 and os.path.exists(out)
 def up(path):
     u=gh('release','upload',TAG,path,'--repo',REPO,'--clobber')
@@ -54,6 +65,18 @@ if not login(): sys.exit('LOGIN IMESHINDIKANA (nenosiri si sahihi au TIE inazuia
 print('LOGIN OK',flush=True)
 gh('release','create',TAG,'--repo',REPO,'--title','Videos','--notes','HaSwa videos (auto)')
 have=assets(); done=0; left=False
+open('/tmp/left','w').write('1')
+def pub():
+    M={}
+    for e in Q:
+        v=e['vid']
+        if v+'.mp4' in have:
+            d={'url':BASE+v+'.mp4'}
+            if v+'_hd.mp4' in have: d['hd']=BASE+v+'_hd.mp4'
+            M[e['key']]=d
+    json.dump(M,open('/tmp/videos.json','w'))
+    gh('release','upload',TAG,'/tmp/videos.json','--repo',REPO,'--clobber')
+    return M
 for e in Q:
     if lim and done>=lim: break
     v=e['vid']; n1=v+'.mp4'; n2=v+'_hd.mp4'; n0=v+'.nohd'
@@ -75,23 +98,18 @@ for e in Q:
                 open(mk,'w').write('x')
                 if up(mk): have.add(n0)
         done+=1
+        pub()
         print('  sawa: chanzo %dp %.0f MB -> 360p %.1f MB, HD %.1f MB'%(sh,mb(src),mb(o1),mb(o2)),flush=True)
     finally:
         for f in (src,o1,o2,mk):
             try: os.remove(f)
             except OSError: pass
-M={}
-for e in Q:
-    v=e['vid']
-    if v+'.mp4' in have:
-        d={'url':BASE+v+'.mp4'}
-        if v+'_hd.mp4' in have: d['hd']=BASE+v+'_hd.mp4'
-        M[e['key']]=d
-json.dump(M,open('/tmp/videos.json','w'))
-gh('release','upload',TAG,'/tmp/videos.json','--repo',REPO,'--clobber')
+M=pub()
 keep={'videos.json'}
 for e in Q: keep|={e['vid']+'.mp4',e['vid']+'_hd.mp4',e['vid']+'.nohd'}
 for a in sorted(have-keep):
     if a.endswith(('.mp4','.nohd')): gh('release','delete-asset',TAG,a,'--repo',REPO,'-y'); print('futwa',a,flush=True)
-if left: open('/tmp/left','w').write('1')
+if not left:
+    try: os.remove('/tmp/left')
+    except OSError: pass
 print('MWISHO: video',len(M),'kati ya',len(Q),flush=True)
