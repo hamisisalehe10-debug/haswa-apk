@@ -30,11 +30,11 @@ def assets():
     p=gh('release','view',TAG,'--repo',REPO,'--json','assets')
     try: return {a['name'] for a in json.loads(p.stdout)['assets']}
     except Exception: return set()
-def dl(v,dst):
+def dl(v,dst,ext=None):
     for i in range(3):
         t1=time.time()
         try:
-            q=r.Request(H+VP+v,headers=dict(UA,Authorization='Bearer '+tok))
+            q=r.Request(ext,headers=UA) if ext else r.Request(H+VP+v,headers=dict(UA,Authorization='Bearer '+tok))
             with r.urlopen(q,timeout=60) as s_, open(dst,'wb') as f:
                 n=int(s_.headers.get('Content-Length',0))
                 while True:
@@ -104,7 +104,7 @@ for e in Q:
     src='/tmp/'+v+'.src'; o1='/tmp/'+n1; o2='/tmp/'+n2; mk='/tmp/'+n0
     print('==',e['key'],e['topic'],flush=True)
     try:
-        if not dl(v,src): print('  download imeshindikana',flush=True); continue
+        if not dl(v,src,e.get('src')): print('  download imeshindikana',flush=True); continue
         sh=height(src)
         if n1 not in have:
             if enc(src,o1,360,29,'48k',1) and up(o1): have.add(n1)
