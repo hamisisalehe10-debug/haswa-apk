@@ -1,6 +1,8 @@
 import os,sys,json,time,shutil,subprocess,urllib.request as r,urllib.error
 B='https://opschool.tie.go.tz/portal/api/backend/v1'; H='https://opschool.tie.go.tz'
 REPO='hamisisalehe10-debug/haswa-apk'; TAG='videos-v1'
+BASE='https://github.com/%s/releases/download/%s/'%(REPO,TAG)
+HDH=720; BUDGET=19200; T0=time.time()
 UA={'User-Agent':'Mozilla/5.0'}
 tok=None
 def post(url,data):
@@ -34,35 +36,62 @@ def dl(v,dst):
         except Exception as e: print('  err',type(e).__name__,flush=True)
         time.sleep(8)
     return False
+def height(p):
+    o=subprocess.run(['ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=height','-of','csv=p=0',p],capture_output=True,text=True).stdout.strip()
+    try: return int(o.split(',')[0])
+    except Exception: return 0
+def enc(src,out,h,crf,ab,ac):
+    p=subprocess.run(['ffmpeg','-nostdin','-y','-loglevel','error','-i',src,'-vf','scale=-2:%d'%h,'-c:v','libx264','-preset','veryfast','-crf',str(crf),'-c:a','aac','-b:a',ab,'-ac',str(ac),'-movflags','+faststart',out])
+    return p.returncode==0 and os.path.exists(out)
+def up(path):
+    u=gh('release','upload',TAG,path,'--repo',REPO,'--clobber')
+    if u.returncode!=0: print('  upload imeshindikana',u.stderr[:150],flush=True)
+    return u.returncode==0
+def mb(p): return os.path.getsize(p)/1e6 if os.path.exists(p) else 0
 lim=int(sys.argv[1] or 0) if len(sys.argv)>1 else 0
 Q=json.load(open('tools/queue.json'))
 if not login(): sys.exit('LOGIN IMESHINDIKANA (nenosiri si sahihi au TIE inazuia GitHub)')
 print('LOGIN OK',flush=True)
 gh('release','create',TAG,'--repo',REPO,'--title','Videos','--notes','HaSwa videos (auto)')
-have=assets(); done=0
+have=assets(); done=0; left=False
 for e in Q:
     if lim and done>=lim: break
-    v=e['vid']; name=v+'.mp4'
-    if name in have: continue
-    src='/tmp/'+v+'.src'; out='/tmp/'+name; t0=time.time()
+    v=e['vid']; n1=v+'.mp4'; n2=v+'_hd.mp4'; n0=v+'.nohd'
+    if n1 in have and (n2 in have or n0 in have): continue
+    if time.time()-T0>BUDGET: left=True; print('wakati umeisha, nitaendelea tena',flush=True); break
+    src='/tmp/'+v+'.src'; o1='/tmp/'+n1; o2='/tmp/'+n2; mk='/tmp/'+n0
     print('==',e['key'],e['topic'],flush=True)
     try:
         if not dl(v,src): print('  download imeshindikana',flush=True); continue
-        smb=os.path.getsize(src)/1e6
-        p=subprocess.run(['ffmpeg','-nostdin','-y','-loglevel','error','-i',src,'-vf','scale=-2:360','-c:v','libx264','-preset','veryfast','-crf','29','-c:a','aac','-b:a','48k','-ac','1','-movflags','+faststart',out])
-        if p.returncode!=0: print('  ffmpeg imeshindikana',flush=True); continue
-        u=gh('release','upload',TAG,out,'--repo',REPO,'--clobber')
-        if u.returncode!=0: print('  upload imeshindikana',u.stderr[:150],flush=True); continue
-        have.add(name); done+=1
-        print('  sawa %.0f MB -> %.0f MB (dak %.1f)'%(smb,os.path.getsize(out)/1e6,(time.time()-t0)/60),flush=True)
+        sh=height(src)
+        if n1 not in have:
+            if enc(src,o1,360,29,'48k',1) and up(o1): have.add(n1)
+            else: print('  360p imeshindikana',flush=True); continue
+        if n2 not in have and n0 not in have:
+            if sh>400:
+                if enc(src,o2,min(HDH,sh),25,'96k',2) and up(o2): have.add(n2)
+                else: print('  HD imeshindikana',flush=True)
+            else:
+                open(mk,'w').write('x')
+                if up(mk): have.add(n0)
+        done+=1
+        print('  sawa: chanzo %dp %.0f MB -> 360p %.1f MB, HD %.1f MB'%(sh,mb(src),mb(o1),mb(o2)),flush=True)
     finally:
-        for f in (src,out):
+        for f in (src,o1,o2,mk):
             try: os.remove(f)
             except OSError: pass
-M={e['key']:'https://github.com/%s/releases/download/%s/%s.mp4'%(REPO,TAG,e['vid']) for e in Q if e['vid']+'.mp4' in have}
+M={}
+for e in Q:
+    v=e['vid']
+    if v+'.mp4' in have:
+        d={'url':BASE+v+'.mp4'}
+        if v+'_hd.mp4' in have: d['hd']=BASE+v+'_hd.mp4'
+        M[e['key']]=d
 json.dump(M,open('/tmp/videos.json','w'))
 gh('release','upload',TAG,'/tmp/videos.json','--repo',REPO,'--clobber')
-keep={e['vid']+'.mp4' for e in Q}|{'videos.json'}
+keep={'videos.json'}
+for e in Q: keep|={e['vid']+'.mp4',e['vid']+'_hd.mp4',e['vid']+'.nohd'}
 for a in sorted(have-keep):
-    if a.endswith('.mp4'): gh('release','delete-asset',TAG,a,'--repo',REPO,'-y'); print('futwa',a,flush=True)
+    if a.endswith(('.mp4','.nohd')): gh('release','delete-asset',TAG,a,'--repo',REPO,'-y'); print('futwa',a,flush=True)
+if left: open('/tmp/left','w').write('1')
 print('MWISHO: video',len(M),'kati ya',len(Q),flush=True)

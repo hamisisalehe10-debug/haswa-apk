@@ -27,6 +27,11 @@ jobs:
         env:
           K: ${{ secrets.VSYNC_KEY }}
         run: curl -fsS "https://zingapp.alwaysdata.net/api/videosync.php?k=$K"; echo
+      - name: Endelea kama bado
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: '[ -f /tmp/left ] && gh workflow run videos.yml --repo ${{ github.repository }} -f limit=0 || true'
       - name: Futa runs za zamani
         if: always()
         env:
